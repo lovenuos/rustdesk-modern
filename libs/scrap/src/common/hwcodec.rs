@@ -406,53 +406,130 @@ impl HwRamDecoderImage<'_> {
                     let i420_offset_y = unsafe { i420.as_ptr().add(0) as _ };
                     let i420_offset_u = unsafe { i420.as_ptr().add(offset_i420[0] as _) as _ };
                     let i420_offset_v = unsafe { i420.as_ptr().add(offset_i420[1] as _) as _ };
-                    call_yuv!(NV12ToI420(
-                        frame.data[0].as_ptr(),
-                        frame.linesize[0],
-                        frame.data[1].as_ptr(),
-                        frame.linesize[1],
-                        i420_offset_y,
-                        linesize_i420[0],
-                        i420_offset_u,
-                        linesize_i420[1],
-                        i420_offset_v,
-                        linesize_i420[2],
-                        width,
-                        height,
-                    ));
                     let f = match rgb.fmt() {
                         ImageFormat::ARGB => I420ToARGB,
                         ImageFormat::ABGR => I420ToABGR,
                         _ => bail!("unsupported format: {:?} -> {:?}", frame.pixfmt, rgb.fmt()),
                     };
-                    call_yuv!(f(
-                        i420_offset_y,
-                        linesize_i420[0],
-                        i420_offset_u,
-                        linesize_i420[1],
-                        i420_offset_v,
-                        linesize_i420[2],
-                        rgb.raw.as_mut_ptr(),
-                        bytes_per_row as _,
-                        width,
-                        height,
-                    ));
+                    if frame.linesize[0] > 0 && frame.linesize[1] > 0 && width > 0 && height > 0 {
+                        let w = width as usize;
+                        let h = height as usize;
+                        let src_y = frame.data[0].as_ptr() as usize;
+                        let src_uv = frame.data[1].as_ptr() as usize;
+                        let stride_y = frame.linesize[0] as usize;
+                        let stride_uv = frame.linesize[1] as usize;
+                        let i420_y = i420_offset_y as usize;
+                        let i420_u = i420_offset_u as usize;
+                        let i420_v = i420_offset_v as usize;
+                        let ls_y = linesize_i420[0] as usize;
+                        let ls_u = linesize_i420[1] as usize;
+                        let ls_v = linesize_i420[2] as usize;
+                        let dst_rgb = rgb.raw.as_mut_ptr() as usize;
+                        let rc = crate::yuv_parallel::try_run_even_rows(w, h, |y_start, rows| unsafe {
+                            let uv_row = y_start / 2;
+                            let r1 = NV12ToI420(
+                                (src_y as *const u8).add(y_start * stride_y),
+                                frame.linesize[0],
+                                (src_uv as *const u8).add(uv_row * stride_uv),
+                                frame.linesize[1],
+                                (i420_y as *mut u8).add(y_start * ls_y),
+                                linesize_i420[0],
+                                (i420_u as *mut u8).add(uv_row * ls_u),
+                                linesize_i420[1],
+                                (i420_v as *mut u8).add(uv_row * ls_v),
+                                linesize_i420[2],
+                                width,
+                                rows as _,
+                            );
+                            if r1 != 0 {
+                                return r1;
+                            }
+                            f(
+                                (i420_y as *const u8).add(y_start * ls_y),
+                                linesize_i420[0],
+                                (i420_u as *const u8).add(uv_row * ls_u),
+                                linesize_i420[1],
+                                (i420_v as *const u8).add(uv_row * ls_v),
+                                linesize_i420[2],
+                                (dst_rgb as *mut u8).add(y_start * bytes_per_row),
+                                bytes_per_row as _,
+                                width,
+                                rows as _,
+                            )
+                        });
+                        if rc != 0 {
+                            bail!("NV12->I420->RGB failed: {rc}");
+                        }
+                    } else {
+                        call_yuv!(NV12ToI420(
+                            frame.data[0].as_ptr(),
+                            frame.linesize[0],
+                            frame.data[1].as_ptr(),
+                            frame.linesize[1],
+                            i420_offset_y,
+                            linesize_i420[0],
+                            i420_offset_u,
+                            linesize_i420[1],
+                            i420_offset_v,
+                            linesize_i420[2],
+                            width,
+                            height,
+                        ));
+                        call_yuv!(f(
+                            i420_offset_y,
+                            linesize_i420[0],
+                            i420_offset_u,
+                            linesize_i420[1],
+                            i420_offset_v,
+                            linesize_i420[2],
+                            rgb.raw.as_mut_ptr(),
+                            bytes_per_row as _,
+                            width,
+                            height,
+                        ));
+                    }
                 } else {
                     let f = match rgb.fmt() {
                         ImageFormat::ARGB => NV12ToARGB,
                         ImageFormat::ABGR => NV12ToABGR,
                         _ => bail!("unsupported format: {:?} -> {:?}", frame.pixfmt, rgb.fmt()),
                     };
-                    call_yuv!(f(
-                        frame.data[0].as_ptr(),
-                        frame.linesize[0],
-                        frame.data[1].as_ptr(),
-                        frame.linesize[1],
-                        rgb.raw.as_mut_ptr(),
-                        bytes_per_row as _,
-                        width,
-                        height,
-                    ));
+                    if frame.linesize[0] > 0 && frame.linesize[1] > 0 && width > 0 && height > 0 {
+                        let w = width as usize;
+                        let h = height as usize;
+                        let src_y = frame.data[0].as_ptr() as usize;
+                        let src_uv = frame.data[1].as_ptr() as usize;
+                        let stride_y = frame.linesize[0] as usize;
+                        let stride_uv = frame.linesize[1] as usize;
+                        let dst_rgb = rgb.raw.as_mut_ptr() as usize;
+                        let rc = crate::yuv_parallel::try_run_even_rows(w, h, |y_start, rows| unsafe {
+                            let uv_row = y_start / 2;
+                            f(
+                                (src_y as *const u8).add(y_start * stride_y),
+                                frame.linesize[0],
+                                (src_uv as *const u8).add(uv_row * stride_uv),
+                                frame.linesize[1],
+                                (dst_rgb as *mut u8).add(y_start * bytes_per_row),
+                                bytes_per_row as _,
+                                width,
+                                rows as _,
+                            )
+                        });
+                        if rc != 0 {
+                            bail!("NV12->RGB failed: {rc}");
+                        }
+                    } else {
+                        call_yuv!(f(
+                            frame.data[0].as_ptr(),
+                            frame.linesize[0],
+                            frame.data[1].as_ptr(),
+                            frame.linesize[1],
+                            rgb.raw.as_mut_ptr(),
+                            bytes_per_row as _,
+                            width,
+                            height,
+                        ));
+                    }
                 }
             }
             AVPixelFormat::AV_PIX_FMT_YUV420P => {
@@ -461,18 +538,53 @@ impl HwRamDecoderImage<'_> {
                     ImageFormat::ABGR => I420ToABGR,
                     _ => bail!("unsupported format: {:?} -> {:?}", frame.pixfmt, rgb.fmt()),
                 };
-                call_yuv!(f(
-                    frame.data[0].as_ptr(),
-                    frame.linesize[0],
-                    frame.data[1].as_ptr(),
-                    frame.linesize[1],
-                    frame.data[2].as_ptr(),
-                    frame.linesize[2],
-                    rgb.raw.as_mut_ptr(),
-                    bytes_per_row as _,
-                    width,
-                    height,
-                ));
+                if frame.linesize[0] > 0
+                    && frame.linesize[1] > 0
+                    && frame.linesize[2] > 0
+                    && width > 0
+                    && height > 0
+                {
+                    let w = width as usize;
+                    let h = height as usize;
+                    let src_y = frame.data[0].as_ptr() as usize;
+                    let src_u = frame.data[1].as_ptr() as usize;
+                    let src_v = frame.data[2].as_ptr() as usize;
+                    let ls_y = frame.linesize[0] as usize;
+                    let ls_u = frame.linesize[1] as usize;
+                    let ls_v = frame.linesize[2] as usize;
+                    let dst_rgb = rgb.raw.as_mut_ptr() as usize;
+                    let rc = crate::yuv_parallel::try_run_even_rows(w, h, |y_start, rows| unsafe {
+                        let uv_row = y_start / 2;
+                        f(
+                            (src_y as *const u8).add(y_start * ls_y),
+                            frame.linesize[0],
+                            (src_u as *const u8).add(uv_row * ls_u),
+                            frame.linesize[1],
+                            (src_v as *const u8).add(uv_row * ls_v),
+                            frame.linesize[2],
+                            (dst_rgb as *mut u8).add(y_start * bytes_per_row),
+                            bytes_per_row as _,
+                            width,
+                            rows as _,
+                        )
+                    });
+                    if rc != 0 {
+                        bail!("I420->RGB failed: {rc}");
+                    }
+                } else {
+                    call_yuv!(f(
+                        frame.data[0].as_ptr(),
+                        frame.linesize[0],
+                        frame.data[1].as_ptr(),
+                        frame.linesize[1],
+                        frame.data[2].as_ptr(),
+                        frame.linesize[2],
+                        rgb.raw.as_mut_ptr(),
+                        bytes_per_row as _,
+                        width,
+                        height,
+                    ));
+                }
             }
         }
         Ok(())

@@ -565,6 +565,10 @@ class _ModernFloatingCapsuleState extends State<ModernFloatingCapsule> {
                     sessionId: _sid,
                     value: kRemoteImageQualityLow,
                   );
+                  await bind.sessionSetCustomFps(
+                    sessionId: _sid,
+                    fps: _selectedFps,
+                  );
                 }),
                 const SizedBox(width: 6),
                 _segBtn(p, '均衡', _quality == kRemoteImageQualityBalanced, () async {
@@ -573,6 +577,10 @@ class _ModernFloatingCapsuleState extends State<ModernFloatingCapsule> {
                     sessionId: _sid,
                     value: kRemoteImageQualityBalanced,
                   );
+                  await bind.sessionSetCustomFps(
+                    sessionId: _sid,
+                    fps: _selectedFps,
+                  );
                 }),
                 const SizedBox(width: 6),
                 _segBtn(p, '原画', _quality == kRemoteImageQualityBest, () async {
@@ -580,6 +588,10 @@ class _ModernFloatingCapsuleState extends State<ModernFloatingCapsule> {
                   await bind.sessionSetImageQuality(
                     sessionId: _sid,
                     value: kRemoteImageQualityBest,
+                  );
+                  await bind.sessionSetCustomFps(
+                    sessionId: _sid,
+                    fps: _selectedFps,
                   );
                 }),
               ],

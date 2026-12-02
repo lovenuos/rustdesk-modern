@@ -40,6 +40,7 @@ cfg_if! {
 
 pub mod codec;
 pub mod convert;
+pub(crate) mod yuv_parallel;
 #[cfg(feature = "hwcodec")]
 pub mod hwcodec;
 #[cfg(feature = "mediacodec")]

@@ -75,18 +75,29 @@ pub fn convert_to_yuv(
                 crate::Pixfmt::RGB565LE => RGB565ToI420,
                 _ => bail!(unsupported),
             };
-            call_yuv!(f(
-                src.as_ptr(),
-                src_stride[0] as _,
-                dst_y,
-                dst_stride_y as _,
-                dst_u,
-                dst_stride_uv as _,
-                dst_v,
-                dst_stride_uv as _,
-                src_width as _,
-                src_height as _,
-            ));
+            let src_addr = src.as_ptr() as usize;
+            let dst_y_addr = dst_y as usize;
+            let dst_u_addr = dst_u as usize;
+            let dst_v_addr = dst_v as usize;
+            let in_stride = src_stride[0];
+            let rc = crate::yuv_parallel::try_run_even_rows(src_width, src_height, |y_start, rows| unsafe {
+                let uv_row = y_start / 2;
+                f(
+                    (src_addr as *const u8).add(y_start * in_stride),
+                    in_stride as _,
+                    (dst_y_addr as *mut u8).add(y_start * dst_stride_y),
+                    dst_stride_y as _,
+                    (dst_u_addr as *mut u8).add(uv_row * dst_stride_uv),
+                    dst_stride_uv as _,
+                    (dst_v_addr as *mut u8).add(uv_row * dst_stride_uv),
+                    dst_stride_uv as _,
+                    src_width as _,
+                    rows as _,
+                )
+            });
+            if rc != 0 {
+                bail!("libyuv I420 conversion failed: {rc}");
+            }
         }
         (crate::Pixfmt::BGRA, crate::Pixfmt::NV12)
         | (crate::Pixfmt::RGBA, crate::Pixfmt::NV12)
@@ -123,16 +134,25 @@ pub fn convert_to_yuv(
                 crate::Pixfmt::RGB565LE => ARGBToNV12,
                 _ => bail!(unsupported),
             };
-            call_yuv!(f(
-                input,
-                input_stride as _,
-                dst_y,
-                dst_stride_y as _,
-                dst_uv,
-                dst_stride_uv as _,
-                src_width as _,
-                src_height as _,
-            ));
+            let in_addr = input as usize;
+            let dst_y_addr = dst_y as usize;
+            let dst_uv_addr = dst_uv as usize;
+            let rc = crate::yuv_parallel::try_run_even_rows(src_width, src_height, |y_start, rows| unsafe {
+                let uv_row = y_start / 2;
+                f(
+                    (in_addr as *const u8).add(y_start * input_stride),
+                    input_stride as _,
+                    (dst_y_addr as *mut u8).add(y_start * dst_stride_y),
+                    dst_stride_y as _,
+                    (dst_uv_addr as *mut u8).add(uv_row * dst_stride_uv),
+                    dst_stride_uv as _,
+                    src_width as _,
+                    rows as _,
+                )
+            });
+            if rc != 0 {
+                bail!("libyuv NV12 conversion failed: {rc}");
+            }
         }
         (crate::Pixfmt::BGRA, crate::Pixfmt::I444)
         | (crate::Pixfmt::RGBA, crate::Pixfmt::I444)

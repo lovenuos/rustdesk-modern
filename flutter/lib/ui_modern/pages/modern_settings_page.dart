@@ -39,6 +39,8 @@ class _ModernSettingsPageState extends State<ModernSettingsPage> {
   bool _directServer = true;
   bool _lanDiscovery = true;
   bool _hwCodec = true;
+  bool _textureRender = true;
+  bool _d3dRender = true;
   bool _enableClipboard = true;
   bool _enableAudio = true;
   bool _enableFileTransfer = true;
@@ -71,6 +73,8 @@ class _ModernSettingsPageState extends State<ModernSettingsPage> {
       final directServer = await mainGetBoolOption(kOptionDirectServer);
       final lanDisc = await mainGetBoolOption(kOptionEnableLanDiscovery);
       final hw = await mainGetBoolOption(kOptionEnableHwcodec);
+      final texRender = bind.mainGetUseTextureRender();
+      final d3dRender = bind.mainGetLocalOption(key: kOptionD3DRender) != 'N';
       final clip = await mainGetBoolOption(kOptionEnableClipboard);
       final audio = await mainGetBoolOption(kOptionEnableAudio);
       final file = await mainGetBoolOption(kOptionEnableFileTransfer);
@@ -85,6 +89,8 @@ class _ModernSettingsPageState extends State<ModernSettingsPage> {
         _directServer = directServer;
         _lanDiscovery = lanDisc;
         _hwCodec = hw;
+        _textureRender = texRender;
+        _d3dRender = d3dRender;
         _enableClipboard = clip;
         _enableAudio = audio;
         _enableFileTransfer = file;
@@ -531,6 +537,35 @@ class _ModernSettingsPageState extends State<ModernSettingsPage> {
                   showToast('已更新硬件编解码设置');
                 },
               ),
+              _toggleRow(
+                p: p,
+                title: '启用 GPU 纹理直出渲染',
+                subtitle: '绕过 Dart 软件像素拷贝，直接通过 Metal / D3D 纹理输出高刷画面',
+                value: _textureRender,
+                onChanged: (v) async {
+                  setState(() => _textureRender = v);
+                  await bind.mainSetLocalOption(
+                    key: kOptionTextureRender,
+                    value: v ? 'Y' : 'N',
+                  );
+                  showToast('已更新纹理直出渲染设置');
+                },
+              ),
+              if (isWindows)
+                _toggleRow(
+                  p: p,
+                  title: '启用 D3D11 显存零拷贝渲染',
+                  subtitle: '4K/120FPS 必备：解码帧驻留 GPU 显存直出，若个别双显卡黑屏可关闭',
+                  value: _d3dRender,
+                  onChanged: (v) async {
+                    setState(() => _d3dRender = v);
+                    await bind.mainSetLocalOption(
+                      key: kOptionD3DRender,
+                      value: v ? 'Y' : 'N',
+                    );
+                    showToast('已更新 D3D11 零拷贝渲染设置');
+                  },
+                ),
               _toggleRow(
                 p: p,
                 title: '允许远程音频传输',

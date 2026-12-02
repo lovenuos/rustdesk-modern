@@ -419,8 +419,16 @@ impl VideoQoS {
             return;
         }
         if let Some(user) = self.users.get_mut(&id) {
+            let prev_cap = user.fps_cap();
             user.custom_fps = Some(fps);
+            if fps > prev_cap
+                && user.delay.consecutive_bad_samples == 0
+                && user.delay.stall_ticks == 0
+            {
+                user.delay.startup_good_samples = 0;
+            }
         }
+        self.adjust_fps();
     }
 
     pub fn user_auto_adjust_fps(&mut self, id: i32, fps: u32) {
@@ -967,6 +975,23 @@ mod tests {
         );
         qos.user_network_delay(1, 10);
         assert_eq!(qos.fps(), FPS, "ordinary recovery can still reach the cap");
+    }
+
+    #[test]
+    fn raising_custom_fps_cap_reenables_clean_acceleration_to_120() {
+        let mut qos = VideoQoS::default();
+        qos.on_connection_open(1);
+        qos.user_custom_fps(1, 30);
+        qos.advance_ms(1000);
+        qos.user_network_delay(1, 10);
+        qos.user_network_delay(1, 10);
+        assert_eq!(qos.fps(), 30);
+
+        qos.user_custom_fps(1, 120);
+        for _ in 0..4 {
+            qos.user_network_delay(1, 10);
+        }
+        assert_eq!(qos.fps(), 120);
     }
 
     mod adaptation;

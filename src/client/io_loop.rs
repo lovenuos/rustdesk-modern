@@ -1578,7 +1578,11 @@ impl<T: InvokeUiSession> Remote<T> {
             return;
         };
         let mut limited_fps = if direct {
-            min_decode_fps * 9 / 10 // 30 got 27
+            if min_decode_fps >= custom_fps && max_queue_len <= 1 {
+                custom_fps
+            } else {
+                min_decode_fps * 9 / 10 // 30 got 27
+            }
         } else {
             min_decode_fps * 4 / 5 // 30 got 24
         };
@@ -1602,7 +1606,7 @@ impl<T: InvokeUiSession> Remote<T> {
             }
             if len <= 1 {
                 ctl.idle_counter += 1;
-                if ctl.idle_counter > 3 && last_auto_fps + 3 <= limited_fps {
+                if ctl.idle_counter > 3 && last_auto_fps < limited_fps {
                     return Some(true);
                 }
             }
@@ -3262,6 +3266,35 @@ mod tests {
             let msg = Message::parse_from_bytes(&bytes).unwrap();
             assert_eq!(msg.misc().option().custom_fps, expected);
         }
+    }
+
+    #[tokio::test]
+    async fn direct_high_fps_session_keeps_target_when_decoder_keeps_up() {
+        let (mut remote, mut peer, mut far) = remote_and_peer().await;
+        *remote.handler.lc.read().unwrap().custom_fps.lock().unwrap() = Some(120);
+        let (video_sender, _video_receiver) = std::sync::mpsc::channel();
+        remote.video_threads.insert(
+            0,
+            VideoThread {
+                video_queue: Arc::new(RwLock::new(ArrayQueue::new(client::VIDEO_QUEUE_SIZE))),
+                video_sender,
+                decode_fps: Arc::new(RwLock::new(Some(125))),
+                frame_count: Default::default(),
+                discard_queue: Default::default(),
+                fps_control: Default::default(),
+            },
+        );
+
+        remote
+            .fps_control(true, HashMap::from([(0, 120)]), &mut peer)
+            .await;
+        let bytes = timeout(1000, far.next())
+            .await
+            .expect("FPS update was not sent")
+            .unwrap()
+            .unwrap();
+        let msg = Message::parse_from_bytes(&bytes).unwrap();
+        assert_eq!(msg.misc().option().custom_fps, 120);
     }
 }
 

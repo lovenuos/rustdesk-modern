@@ -3432,10 +3432,21 @@ impl LoginConfigHandler {
         }
         #[cfg(all(feature = "flutter", not(any(target_os = "android", target_os = "ios"))))]
         if self.uses_lan_display_profile() {
-            msg.custom_fps = self
+            let fps = self
                 .get_option("custom-fps")
                 .parse()
                 .unwrap_or(lan_display_profile::FPS);
+            msg.custom_fps = fps;
+            *self.custom_fps.lock().unwrap() = Some(fps as _);
+        } else if msg.custom_fps == 0 {
+            if let Ok(mut custom_fps) = self.get_option("custom-fps").parse::<i32>() {
+                let allow_more = !crate::using_public_server() || self.direct == Some(true);
+                if !allow_more && custom_fps > 30 {
+                    custom_fps = 30;
+                }
+                msg.custom_fps = custom_fps;
+                *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
+            }
         }
         let view_only = self.get_toggle_option("view-only");
         if view_only {
@@ -3633,6 +3644,9 @@ impl LoginConfigHandler {
         let mut msg_out = Message::new();
         msg_out.set_misc(misc);
         if save_config {
+            self.config
+                .options
+                .insert("custom-fps".to_owned(), fps.to_string());
             let mut config = self.load_config();
             config
                 .options
