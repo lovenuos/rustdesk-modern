@@ -744,6 +744,7 @@ fn run(vs: VideoService) -> ResultType<()> {
         capture_height,
     );
     let (mut second_instant, mut send_counter) = (Instant::now(), 0);
+    let mut next_frame_deadline = Instant::now();
 
     while sp.ok() {
         #[cfg(windows)]
@@ -1006,6 +1007,7 @@ fn run(vs: VideoService) -> ResultType<()> {
             }
         }
 
+        let was_would_block = matches!(&res, Err(e) if e.kind() == WouldBlock);
         let mut fetched_conn_ids = HashSet::new();
         let timeout_millis = 3_000u64;
         let wait_begin = Instant::now();
@@ -1022,14 +1024,49 @@ fn run(vs: VideoService) -> ResultType<()> {
         DISPLAY_CONN_IDS.lock().unwrap().remove(&display_idx);
 
         let elapsed = now.elapsed();
-        // may need to enable frame(timeout)
         log::trace!("{:?} {:?}", time::Instant::now(), elapsed);
-        if elapsed < spf {
-            std::thread::sleep(spf - elapsed);
+        if was_would_block {
+            next_frame_deadline = Instant::now();
+        } else {
+            next_frame_deadline = advance_frame_deadline(next_frame_deadline, Instant::now(), spf);
+            pace_until_deadline(next_frame_deadline);
         }
     }
 
     Ok(())
+}
+
+#[inline]
+fn advance_frame_deadline(prev: Instant, now: Instant, spf: Duration) -> Instant {
+    let next = prev + spf;
+    if now > next && now - next > spf {
+        now
+    } else {
+        next
+    }
+}
+
+#[inline]
+fn pace_until_deadline(deadline: Instant) {
+    let now = Instant::now();
+    if deadline <= now {
+        return;
+    }
+    let rem = deadline - now;
+    let spin_margin = Duration::from_micros(1500);
+    if rem > spin_margin {
+        std::thread::sleep(rem - spin_margin);
+    }
+    while Instant::now() < deadline {
+        std::hint::spin_loop();
+    }
+}
+
+#[cfg(windows)]
+#[link(name = "winmm")]
+extern "system" {
+    fn timeBeginPeriod(u_period: u32) -> u32;
+    fn timeEndPeriod(u_period: u32) -> u32;
 }
 
 struct Raii {
@@ -1041,6 +1078,10 @@ struct Raii {
 impl Raii {
     fn new(display_idx: usize, name: String) -> Self {
         log::info!("new video service: {}", name);
+        #[cfg(windows)]
+        unsafe {
+            let _ = timeBeginPeriod(1);
+        }
         VIDEO_QOS.lock().unwrap().new_display(name.clone());
         Raii {
             display_idx,
@@ -1053,6 +1094,10 @@ impl Raii {
 impl Drop for Raii {
     fn drop(&mut self) {
         log::info!("stop video service: {}", self.name);
+        #[cfg(windows)]
+        unsafe {
+            let _ = timeEndPeriod(1);
+        }
         #[cfg(feature = "vram")]
         if self.try_vram {
             VRamEncoder::set_not_use(self.name.clone(), false);

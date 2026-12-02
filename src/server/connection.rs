@@ -2260,6 +2260,14 @@ impl Connection {
         msg_out.set_login_response(res);
         self.send(msg_out).await;
         self.update_scoped_login_options().await;
+        if (auth_conn_type == AuthConnType::Remote || auth_conn_type == AuthConnType::ViewCamera)
+            && crate::client::is_lan_peer_ip(&self.ip)
+        {
+            video_service::VIDEO_QOS
+                .lock()
+                .unwrap()
+                .set_lan_direct_fps(self.inner.id());
+        }
         if let Some((dir, show_hidden)) = self.file_transfer.clone() {
             self.keyboard = false;
             let is_existing_dir = !dir.is_empty() && std::path::Path::new(&dir).is_dir();

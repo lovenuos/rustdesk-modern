@@ -1,5 +1,6 @@
 use std::net::{IpAddr, SocketAddr};
 
+#[cfg(all(feature = "flutter", not(any(target_os = "android", target_os = "ios"))))]
 pub(super) const FPS: i32 = 120;
 
 pub(super) fn is_local_address(target: &str) -> bool {

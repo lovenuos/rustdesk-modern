@@ -93,10 +93,6 @@ use crate::ui_session_interface::SessionPermissionConfig;
 
 pub use super::lang::*;
 
-#[cfg(any(
-    test,
-    all(feature = "flutter", not(any(target_os = "android", target_os = "ios")))
-))]
 mod lan_display_profile;
 mod login_method;
 
@@ -4039,6 +4035,11 @@ pub enum MediaData {
 
 pub type MediaSender = mpsc::Sender<MediaData>;
 
+pub(crate) fn is_lan_peer_ip(target: &str) -> bool {
+    let clean = target.split('%').next().unwrap_or(target).trim();
+    lan_display_profile::is_local_address(clean) || lan_display_profile::is_local_address(target)
+}
+
 /// Start video thread.
 ///
 /// # Arguments
@@ -4057,9 +4058,47 @@ pub fn start_video_thread<F, T>(
     F: 'static + FnMut(usize, &mut scrap::ImageRgb, *mut c_void, bool) + Send,
     T: InvokeUiSession,
 {
-    let mut video_callback = video_callback;
+    let video_callback = Arc::new(Mutex::new(video_callback));
     let mut last_chroma = None;
     let is_view_camera = session.is_view_camera();
+
+    struct PresenterSlot {
+        pending: Option<(usize, scrap::ImageRgb)>,
+        recycle: Option<scrap::ImageRgb>,
+        closed: bool,
+    }
+
+    let presenter = Arc::new((
+        Mutex::new(PresenterSlot {
+            pending: None,
+            recycle: None,
+            closed: false,
+        }),
+        std::sync::Condvar::new(),
+    ));
+    let presenter_bg = presenter.clone();
+    let callback_bg = video_callback.clone();
+    std::thread::spawn(move || loop {
+        let (disp, mut rgb) = {
+            let (lock, cvar) = &*presenter_bg;
+            let mut guard = lock.lock().unwrap();
+            while guard.pending.is_none() && !guard.closed {
+                guard = cvar.wait(guard).unwrap();
+            }
+            if let Some(item) = guard.pending.take() {
+                item
+            } else {
+                break;
+            }
+        };
+        if let Ok(mut cb) = callback_bg.lock() {
+            cb(disp, &mut rgb, std::ptr::null_mut(), true);
+        }
+        let mut guard = presenter_bg.0.lock().unwrap();
+        if guard.recycle.is_none() {
+            guard.recycle = Some(rgb);
+        }
+    });
 
     std::thread::spawn(move || {
         #[cfg(windows)]
@@ -4112,12 +4151,35 @@ pub fn start_video_thread<F, T>(
                             let format_changed = handler.decoder.format() != format;
                             match handler.handle_frame(vf, &mut pixelbuffer, &mut tmp_chroma) {
                                 Ok(true) => {
-                                    video_callback(
-                                        display,
-                                        &mut handler.rgb,
-                                        handler.texture.texture,
-                                        pixelbuffer,
-                                    );
+                                    if pixelbuffer {
+                                        let fmt = handler.rgb.fmt();
+                                        let align = handler.rgb.align();
+                                        let mut next_rgb = presenter
+                                            .0
+                                            .lock()
+                                            .unwrap()
+                                            .recycle
+                                            .take()
+                                            .unwrap_or_else(|| scrap::ImageRgb::new(fmt, align));
+                                        next_rgb.fmt = fmt;
+                                        next_rgb.set_align(align);
+                                        let ready_rgb =
+                                            std::mem::replace(&mut handler.rgb, next_rgb);
+                                        let mut guard = presenter.0.lock().unwrap();
+                                        if let Some((_, stale)) =
+                                            guard.pending.replace((display, ready_rgb))
+                                        {
+                                            guard.recycle = Some(stale);
+                                        }
+                                        presenter.1.notify_one();
+                                    } else if let Ok(mut cb) = video_callback.lock() {
+                                        cb(
+                                            display,
+                                            &mut handler.rgb,
+                                            handler.texture.texture,
+                                            false,
+                                        );
+                                    }
 
                                     // chroma
                                     if tmp_chroma.is_some() && last_chroma != tmp_chroma {
@@ -4192,6 +4254,11 @@ pub fn start_video_thread<F, T>(
                 break;
             }
         }
+        {
+            let mut guard = presenter.0.lock().unwrap();
+            guard.closed = true;
+            presenter.1.notify_one();
+        }
         log::info!("Video decoder loop exits");
     });
 }
@@ -4242,7 +4309,7 @@ fn fps_calculate(
         *skip_beginning = 0;
     }
     // // The first frame will be very slow
-    if *skip_beginning < 3 {
+    if *skip_beginning < 15 {
         *skip_beginning += 1;
         return;
     }

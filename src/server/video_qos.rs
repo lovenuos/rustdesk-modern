@@ -266,6 +266,7 @@ struct UserData {
     delay: UserDelay,
     record: bool,
     joined_at: Option<Instant>, // set by on_connection_open; the start-up guard's clock
+    lan_direct: bool,
 }
 
 impl UserData {
@@ -414,6 +415,15 @@ impl VideoQoS {
         self.adjust_fps();
     }
 
+    pub fn set_lan_direct_fps(&mut self, id: i32) {
+        if let Some(user) = self.users.get_mut(&id) {
+            user.lan_direct = true;
+            user.joined_at = None;
+            user.delay.fps = Some(user.fps_cap());
+        }
+        self.adjust_fps();
+    }
+
     pub fn user_custom_fps(&mut self, id: i32, fps: u32) {
         if fps < MIN_FPS || fps > MAX_FPS {
             return;
@@ -421,7 +431,12 @@ impl VideoQoS {
         if let Some(user) = self.users.get_mut(&id) {
             let prev_cap = user.fps_cap();
             user.custom_fps = Some(fps);
-            if fps > prev_cap
+            if user.lan_direct
+                && user.delay.consecutive_bad_samples == 0
+                && user.delay.stall_ticks == 0
+            {
+                user.delay.fps = Some(user.fps_cap());
+            } else if fps > prev_cap
                 && user.delay.consecutive_bad_samples == 0
                 && user.delay.stall_ticks == 0
             {
@@ -991,6 +1006,20 @@ mod tests {
         for _ in 0..4 {
             qos.user_network_delay(1, 10);
         }
+        assert_eq!(qos.fps(), 120);
+    }
+
+    #[test]
+    fn lan_direct_session_locks_requested_fps_immediately() {
+        let mut qos = VideoQoS::default();
+        qos.on_connection_open(1);
+        qos.user_custom_fps(1, 120);
+        qos.set_lan_direct_fps(1);
+        assert_eq!(qos.fps(), 120);
+
+        qos.user_custom_fps(1, 60);
+        assert_eq!(qos.fps(), 60);
+        qos.user_custom_fps(1, 120);
         assert_eq!(qos.fps(), 120);
     }
 

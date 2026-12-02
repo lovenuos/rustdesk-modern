@@ -1578,7 +1578,7 @@ impl<T: InvokeUiSession> Remote<T> {
             return;
         };
         let mut limited_fps = if direct {
-            if min_decode_fps >= custom_fps && max_queue_len <= 1 {
+            if (min_decode_fps >= custom_fps || min_decode_fps >= 60) && max_queue_len <= 1 {
                 custom_fps
             } else {
                 min_decode_fps * 9 / 10 // 30 got 27
