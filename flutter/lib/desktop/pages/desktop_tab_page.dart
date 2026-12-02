@@ -126,10 +126,20 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
               ),
             )));
     final tabWidget = Obx(() {
-      if (modernCtrl.enabled.value && !bind.isIncomingOnly()) {
-        return const ModernMainShell();
-      }
-      return legacyTabWidget;
+      final showModern = modernCtrl.enabled.value && !bind.isIncomingOnly();
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeFocus(
+            excluding: showModern,
+            child: Offstage(
+              offstage: showModern,
+              child: legacyTabWidget,
+            ),
+          ),
+          if (showModern) const ModernMainShell(),
+        ],
+      );
     });
     return isMacOS || kUseCompatibleUiMode
         ? tabWidget

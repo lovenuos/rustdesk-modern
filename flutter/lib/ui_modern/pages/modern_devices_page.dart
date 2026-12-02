@@ -45,6 +45,7 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
   @override
   void initState() {
     super.initState();
+    gFFI.serverModel.fetchID();
     _spaceSvc.init();
     _registerEvents();
     _loadAllPeers();
