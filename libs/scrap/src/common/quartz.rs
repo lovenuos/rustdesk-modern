@@ -53,7 +53,7 @@ impl crate::TraitCapturer for Capturer {
                 match frame {
                     Some(mut frame) => {
                         crate::would_block_if_equal(&mut self.saved_raw_data, frame.inner())?;
-                        frame.surface_to_bgra(self.height());
+                        frame.surface_to_bgra(self.height())?;
                         Ok(Frame::PixelBuffer(PixelBuffer {
                             source: PixelSource::Screen(frame),
                             width: self.width(),

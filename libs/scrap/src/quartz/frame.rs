@@ -1,11 +1,11 @@
-use std::{ops, ptr, slice};
+use std::{io, ops, ptr, slice};
 
 use super::ffi::*;
 
 pub struct Frame {
     surface: IOSurfaceRef,
     inner: &'static [u8],
-    bgra: Vec<u8>,
+    bgra: &'static [u8],
     bgra_stride: usize,
 }
 
@@ -24,7 +24,7 @@ impl Frame {
         Frame {
             surface,
             inner,
-            bgra: Vec::new(),
+            bgra: &[],
             bgra_stride: 0,
         }
     }
@@ -38,24 +38,32 @@ impl Frame {
         self.bgra_stride
     }
 
-    pub fn surface_to_bgra<'a>(&'a mut self, h: usize) {
-        unsafe {
-            let plane0 = IOSurfaceGetBaseAddressOfPlane(self.surface, 0);
-            self.bgra_stride = IOSurfaceGetBytesPerRowOfPlane(self.surface, 0);
-            self.bgra.resize(self.bgra_stride * h, 0);
-            std::ptr::copy_nonoverlapping(
-                plane0 as _,
-                self.bgra.as_mut_ptr(),
-                self.bgra_stride * h,
-            );
+    pub fn surface_to_bgra(&mut self, height: usize) -> io::Result<()> {
+        let plane = unsafe { IOSurfaceGetBaseAddressOfPlane(self.surface, 0) };
+        let stride = unsafe { IOSurfaceGetBytesPerRowOfPlane(self.surface, 0) };
+        let invalid_plane =
+            || io::Error::new(io::ErrorKind::InvalidData, "Invalid BGRA surface plane");
+        if plane.is_null() || stride == 0 {
+            return Err(invalid_plane());
         }
+        let start = (plane as usize)
+            .checked_sub(self.inner.as_ptr() as usize)
+            .ok_or_else(invalid_plane)?;
+        let end = stride
+            .checked_mul(height)
+            .and_then(|size| start.checked_add(size))
+            .ok_or_else(invalid_plane)?;
+        // Frame keeps the IOSurface locked until encode and screenshot callers release it.
+        self.bgra = self.inner.get(start..end).ok_or_else(invalid_plane)?;
+        self.bgra_stride = stride;
+        Ok(())
     }
 }
 
 impl ops::Deref for Frame {
     type Target = [u8];
     fn deref<'a>(&'a self) -> &'a [u8] {
-        &self.bgra
+        self.bgra
     }
 }
 

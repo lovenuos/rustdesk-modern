@@ -48,7 +48,7 @@ class _ModernFloatingCapsuleState extends State<ModernFloatingCapsule> {
 
   String _quality = kRemoteImageQualityBalanced;
   String _viewStyle = kRemoteViewStyleAdaptive;
-  int _selectedFps = 60;
+  int _selectedFps = 30;
   bool _muteAudio = false;
   bool _disableClipboard = false;
   bool _showRemoteCursor = true;
@@ -84,6 +84,9 @@ class _ModernFloatingCapsuleState extends State<ModernFloatingCapsule> {
     try {
       final q = await bind.sessionGetImageQuality(sessionId: _sid);
       final vs = await bind.sessionGetViewStyle(sessionId: _sid);
+      final fps = int.tryParse(
+        await bind.sessionGetOption(sessionId: _sid, arg: 'custom-fps') ?? '',
+      );
       final mute = bind.sessionGetToggleOptionSync(
         sessionId: _sid,
         arg: 'disable-audio',
@@ -104,6 +107,7 @@ class _ModernFloatingCapsuleState extends State<ModernFloatingCapsule> {
       setState(() {
         if (q != null && q.isNotEmpty) _quality = q;
         if (vs != null && vs.isNotEmpty) _viewStyle = vs;
+        _selectedFps = fps ?? 30;
         _muteAudio = mute;
         _disableClipboard = noClip;
         _showRemoteCursor = cursor;

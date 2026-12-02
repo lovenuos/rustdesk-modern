@@ -93,6 +93,11 @@ use crate::ui_session_interface::SessionPermissionConfig;
 
 pub use super::lang::*;
 
+#[cfg(any(
+    test,
+    all(feature = "flutter", not(any(target_os = "android", target_os = "ios")))
+))]
+mod lan_display_profile;
 mod login_method;
 
 #[cfg(not(target_os = "linux"))]
@@ -2963,6 +2968,16 @@ impl LoginConfigHandler {
         let config = self.load_config();
         self.remember = !config.password.is_empty();
         self.config = config;
+        #[cfg(all(feature = "flutter", not(any(target_os = "android", target_os = "ios"))))]
+        if self.uses_lan_display_profile() {
+            self.config.image_quality = "best".to_owned();
+            self.config.view_style = "adaptive".to_owned();
+            self.config.options.insert(
+                "custom-fps".to_owned(),
+                lan_display_profile::FPS.to_string(),
+            );
+            *self.custom_fps.lock().unwrap() = Some(lan_display_profile::FPS as usize);
+        }
 
         let conn_token = conn_token
             .map(|x| serde_json::from_str::<ConnToken>(&x).ok())
@@ -3016,6 +3031,13 @@ impl LoginConfigHandler {
         let is_terminal_admin = conn_type == ConnType::TERMINAL
             && std::env::var("IS_TERMINAL_ADMIN").map_or(false, |v| v == "Y");
         self.is_terminal_admin = is_terminal_admin;
+    }
+
+    #[cfg(all(feature = "flutter", not(any(target_os = "android", target_os = "ios"))))]
+    fn uses_lan_display_profile(&self) -> bool {
+        self.conn_type == ConnType::DEFAULT_CONN
+            && hbb_common::is_ip_str(&self.id)
+            && lan_display_profile::is_local_address(&self.id)
     }
 
     #[cfg(feature = "flutter")]
@@ -3408,6 +3430,13 @@ impl LoginConfigHandler {
                 *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
             }
         }
+        #[cfg(all(feature = "flutter", not(any(target_os = "android", target_os = "ios"))))]
+        if self.uses_lan_display_profile() {
+            msg.custom_fps = self
+                .get_option("custom-fps")
+                .parse()
+                .unwrap_or(lan_display_profile::FPS);
+        }
         let view_only = self.get_toggle_option("view-only");
         if view_only {
             msg.disable_keyboard = BoolOption::Yes.into();
@@ -3679,6 +3708,14 @@ impl LoginConfigHandler {
         };
         let mut config = self.load_config();
         config.info = serde;
+        #[cfg(all(feature = "flutter", not(any(target_os = "android", target_os = "ios"))))]
+        if self.uses_lan_display_profile() {
+            config.image_quality.clone_from(&self.config.image_quality);
+            config.view_style.clone_from(&self.config.view_style);
+            config
+                .options
+                .insert("custom-fps".to_owned(), self.get_option("custom-fps"));
+        }
         let password = self.password.clone();
         let password0 = config.password.clone();
         let remember = self.remember;
