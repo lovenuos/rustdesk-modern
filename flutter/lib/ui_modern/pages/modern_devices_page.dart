@@ -11,6 +11,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../dialogs/space_pairing_dialog.dart';
 import '../services/lan_space_service.dart';
@@ -42,6 +43,12 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
   Set<String> _favIds = {};
   final Map<String, bool> _onlineMap = {};
 
+  // macOS permissions watch state
+  Timer? _permTimer;
+  bool _macScreenOk = true;
+  bool _macAccOk = true;
+  bool _macInputOk = true;
+
   @override
   void initState() {
     super.initState();
@@ -50,10 +57,18 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
     _registerEvents();
     _loadAllPeers();
     _refreshServiceState();
+    if (isMacOS) {
+      _refreshMacPermissions();
+      _permTimer = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => _refreshMacPermissions(),
+      );
+    }
   }
 
   @override
   void dispose() {
+    _permTimer?.cancel();
     platformFFI.unregisterEventHandler('load_recent_peers', _eventTag);
     platformFFI.unregisterEventHandler('load_lan_peers', _eventTag);
     platformFFI.unregisterEventHandler('callback_query_onlines', _eventTag);
@@ -131,6 +146,26 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
       final stopped = await mainGetBoolOption(kOptionStopService);
       if (mounted) {
         setState(() => _svcStopped = stopped);
+      }
+    } catch (_) {}
+  }
+
+  void _refreshMacPermissions() {
+    if (!isMacOS || !mounted) return;
+    try {
+      final screenOk = bind.isOutgoingOnly() ||
+          bind.mainIsCanScreenRecording(prompt: false);
+      final accOk =
+          bind.isOutgoingOnly() || bind.mainIsProcessTrusted(prompt: false);
+      final inputOk = bind.mainIsCanInputMonitoring(prompt: false);
+      if (screenOk != _macScreenOk ||
+          accOk != _macAccOk ||
+          inputOk != _macInputOk) {
+        setState(() {
+          _macScreenOk = screenOk;
+          _macAccOk = accOk;
+          _macInputOk = inputOk;
+        });
       }
     } catch (_) {}
   }
@@ -355,6 +390,10 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (isMacOS && (!_macScreenOk || !_macAccOk || !_macInputOk)) ...[
+              _buildMacPermissionBanner(p),
+              const SizedBox(height: 12),
+            ],
             _buildLocalDeviceBar(p),
             const SizedBox(height: 16),
             _buildQuickConnectRow(p),
@@ -389,6 +428,93 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
                   },
                 );
               }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMacPermissionBanner(ModernPalette p) {
+    Widget chip(String label, bool ok, VoidCallback onTap) {
+      if (ok) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: p.statusWarn.withAlpha(36),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: p.statusWarn.withAlpha(115)),
+              ),
+              child: Text(
+                '去开启 $label',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.statusWarn,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ModernCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      backgroundColor: p.statusWarn.withAlpha(20),
+      borderColor: p.statusWarn.withAlpha(90),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.shield_outlined, size: 16, color: p.statusWarn),
+                const SizedBox(width: 8),
+                Text(
+                  '缺少 macOS 被控权限（未开启会导致远控无画面或无法操作）',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
+              children: [
+                chip('屏幕录制', _macScreenOk, () {
+                  bind.mainIsCanScreenRecording(prompt: true);
+                  launchUrl(Uri.parse(
+                    'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+                  ));
+                }),
+                chip('辅助功能', _macAccOk, () {
+                  bind.mainIsProcessTrusted(prompt: true);
+                  launchUrl(Uri.parse(
+                    'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+                  ));
+                }),
+                chip('输入监控', _macInputOk, () {
+                  bind.mainIsCanInputMonitoring(prompt: true);
+                  launchUrl(Uri.parse(
+                    'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
+                  ));
+                }),
+              ],
             ),
           ],
         ),
