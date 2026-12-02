@@ -163,6 +163,7 @@ class LanSpaceService extends GetxController {
 
   final RxString spaceName = ''.obs;
   final RxString spaceTag = ''.obs;
+  final RxBool inSpace = false.obs;
   final RxBool preferLanDirect = true.obs;
   final RxBool autoAuthEnabled = true.obs;
   final RxBool discovering = false.obs;
@@ -173,7 +174,7 @@ class LanSpaceService extends GetxController {
   Timer? _discoveryTimer;
   bool _initialized = false;
 
-  bool get isInSpace => _derivedPassword.isNotEmpty && spaceName.value.isNotEmpty;
+  bool get isInSpace => inSpace.value;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -205,6 +206,7 @@ class LanSpaceService extends GetxController {
           spaceName.value = savedName;
           _rawPassphrase = decoded;
           _computeDerived(savedName, decoded);
+          inSpace.value = _derivedPassword.isNotEmpty;
         }
       }
     } catch (e) {
@@ -270,6 +272,7 @@ class LanSpaceService extends GetxController {
     if (!ok) {
       _derivedPassword = '';
       spaceTag.value = '';
+      inSpace.value = false;
       return false;
     }
 
@@ -298,6 +301,7 @@ class LanSpaceService extends GetxController {
 
     spaceName.value = cleanName;
     _rawPassphrase = cleanPass;
+    inSpace.value = true;
     await triggerDiscover();
     return true;
   }
@@ -307,6 +311,7 @@ class LanSpaceService extends GetxController {
     spaceTag.value = '';
     _derivedPassword = '';
     _rawPassphrase = '';
+    inSpace.value = false;
     await bind.mainSetLocalOption(key: kModernOptionSpaceName, value: '');
     await bind.mainSetLocalOption(key: kModernOptionSpaceSecret, value: '');
   }

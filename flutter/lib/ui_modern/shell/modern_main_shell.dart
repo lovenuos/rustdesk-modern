@@ -133,7 +133,7 @@ class _ModernMainShellState extends State<ModernMainShell> {
             : (_statusNum == 0 ? '正在连接...' : '未连接'));
 
     return Container(
-      width: 196,
+      width: 180,
       decoration: BoxDecoration(
         color: p.bgSidebar,
         border: Border(right: BorderSide(color: p.borderSubtle)),

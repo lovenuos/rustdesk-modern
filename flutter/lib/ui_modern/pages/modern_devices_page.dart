@@ -371,7 +371,9 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
                 }
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    final cols = constraints.maxWidth >= 900 ? 3 : 2;
+                    final cols = constraints.maxWidth >= 860
+                        ? 3
+                        : (constraints.maxWidth >= 520 ? 2 : 1);
                     return GridView.builder(
                       itemCount: peers.length,
                       padding: const EdgeInsets.only(bottom: 12),
@@ -396,157 +398,210 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
   Widget _buildLocalDeviceBar(ModernPalette p) {
     return Consumer<ServerModel>(
       builder: (context, server, _) {
-        final rawId = server.serverId.text;
-        final rawPwd = server.serverPasswd.text;
         return ModernCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: p.pillBg,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '本机',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: p.textSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: () {
-                    final clean = rawId.replaceAll(' ', '');
-                    if (clean.isNotEmpty) {
-                      Clipboard.setData(ClipboardData(text: clean));
-                      showToast('已复制本机 ID：$rawId');
-                    }
-                  },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        rawId,
-                        style: modernTabularStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: p.textPrimary,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(Icons.copy_rounded, size: 13.5, color: p.textMuted),
-                    ],
-                  ),
-                ),
-              ),
-              Container(
-                width: 1,
-                height: 16,
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                color: p.borderSubtle,
-              ),
-              Text('临时密码', style: TextStyle(fontSize: 12, color: p.textMuted)),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 72,
-                child: Text(
-                  _pwdVisible ? rawPwd : '••••••',
-                  overflow: TextOverflow.ellipsis,
-                  style: modernTabularStyle(
-                    fontSize: 13,
-                    color: p.textPrimary,
-                  ),
-                ),
-              ),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                tooltip: _pwdVisible ? '隐藏密码' : '显示密码',
-                icon: Icon(
-                  _pwdVisible
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 15,
-                  color: p.textSecondary,
-                ),
-                onPressed: () => setState(() => _pwdVisible = !_pwdVisible),
-              ),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                tooltip: '刷新临时密码',
-                icon: Icon(Icons.refresh_rounded, size: 15, color: p.textSecondary),
-                onPressed: () async {
-                  await bind.mainUpdateTemporaryPassword();
-                  showToast('已刷新一次性访问密码');
-                },
-              ),
-              const Spacer(),
-              Obx(() {
-                final inSpace = _spaceSvc.isInSpace;
-                return MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: () => showSpacePairingDialog(context),
-                    child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
+                        horizontal: 8,
+                        vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: inSpace ? p.accentSoft : p.pillBg,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: inSpace ? p.accentBorder : p.borderSubtle,
+                        color: p.pillBg,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '本机',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: p.textSecondary,
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.hub_rounded,
-                            size: 13,
-                            color: inSpace ? p.accent : p.textSecondary,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            inSpace
-                                ? '空间：${_spaceSvc.spaceName.value}'
-                                : '配置免密空间',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w500,
-                              color: inSpace ? p.accent : p.textSecondary,
+                    ),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: server.serverId,
+                      builder: (_, idVal, __) {
+                        final rawId = idVal.text;
+                        return MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            onTap: () {
+                              final clean = rawId.replaceAll(' ', '');
+                              if (clean.isNotEmpty) {
+                                Clipboard.setData(ClipboardData(text: clean));
+                                showToast('已复制本机 ID：$rawId');
+                              }
+                            },
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  rawId,
+                                  style: modernTabularStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.textPrimary,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Icon(
+                                  Icons.copy_rounded,
+                                  size: 13.5,
+                                  color: p.textMuted,
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
-                  ),
-                );
-              }),
-              const SizedBox(width: 14),
-              Text(
-                _svcStopped ? '已暂停被控' : '允许被控',
-                style: TextStyle(fontSize: 12, color: p.textSecondary),
-              ),
-              const SizedBox(width: 8),
-              ModernToggle(
-                value: !_svcStopped,
-                onChanged: (allow) async {
-                  setState(() => _svcStopped = !allow);
-                  await start_service(allow);
-                  showToast(allow ? '已允许远程访问本机' : '已暂停远程访问本机');
-                },
-              ),
-            ],
+                    Container(
+                      width: 1,
+                      height: 14,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      color: p.borderSubtle,
+                    ),
+                    Text(
+                      '临时密码',
+                      style: TextStyle(fontSize: 12, color: p.textMuted),
+                    ),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: server.serverPasswd,
+                      builder: (_, pwdVal, __) {
+                        final rawPwd = pwdVal.text;
+                        return ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 52,
+                            maxWidth: 96,
+                          ),
+                          child: Text(
+                            _pwdVisible ? rawPwd : '••••••',
+                            overflow: TextOverflow.ellipsis,
+                            style: modernTabularStyle(
+                              fontSize: 13,
+                              color: p.textPrimary,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 24, minHeight: 24),
+                      tooltip: _pwdVisible ? '隐藏密码' : '显示密码',
+                      icon: Icon(
+                        _pwdVisible
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 15,
+                        color: p.textSecondary,
+                      ),
+                      onPressed: () =>
+                          setState(() => _pwdVisible = !_pwdVisible),
+                    ),
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 24, minHeight: 24),
+                      tooltip: '刷新临时密码',
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        size: 15,
+                        color: p.textSecondary,
+                      ),
+                      onPressed: () async {
+                        await bind.mainUpdateTemporaryPassword();
+                        showToast('已刷新一次性访问密码');
+                      },
+                    ),
+                  ],
+                ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 6,
+                  children: [
+                    Obx(() {
+                      final inSpace = _spaceSvc.isInSpace;
+                      final name = _spaceSvc.spaceName.value;
+                      return MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () => showSpacePairingDialog(context),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: inSpace ? p.accentSoft : p.pillBg,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color:
+                                    inSpace ? p.accentBorder : p.borderSubtle,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.hub_rounded,
+                                  size: 13,
+                                  color: inSpace ? p.accent : p.textSecondary,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  inSpace ? '空间：$name' : '配置免密空间',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: inSpace ? p.accent : p.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _svcStopped ? '已暂停被控' : '允许被控',
+                          style:
+                              TextStyle(fontSize: 12, color: p.textSecondary),
+                        ),
+                        const SizedBox(width: 8),
+                        ModernToggle(
+                          value: !_svcStopped,
+                          onChanged: (allow) async {
+                            setState(() => _svcStopped = !allow);
+                            await start_service(allow);
+                            showToast(allow ? '已允许远程访问本机' : '已暂停远程访问本机');
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -634,74 +689,92 @@ class _ModernDevicesPageState extends State<ModernDevicesPage> {
       );
     }
 
-    return Row(
-      children: [
-        Text(
-          '我的设备',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: p.textPrimary,
-          ),
-        ),
-        const SizedBox(width: 16),
-        Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: p.pillBg,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 10,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
-              tab('全部', _DeviceFilter.all),
-              tab('收藏', _DeviceFilter.fav),
-              tab('最近', _DeviceFilter.recent),
-              tab('局域网', _DeviceFilter.lan),
+              Text(
+                '我的设备',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: p.textPrimary,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: p.pillBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    tab('全部', _DeviceFilter.all),
+                    tab('收藏', _DeviceFilter.fav),
+                    tab('最近', _DeviceFilter.recent),
+                    tab('局域网', _DeviceFilter.lan),
+                  ],
+                ),
+              ),
             ],
           ),
-        ),
-        const Spacer(),
-        Obx(() => ModernGhostButton(
-              height: 32,
-              width: 32,
-              icon: _spaceSvc.discovering.value
-                  ? Icons.sync_rounded
-                  : Icons.radar_rounded,
-              tooltip: '扫描同局域网设备',
-              onPressed: () async {
-                await _spaceSvc.triggerDiscover();
-                await _loadAllPeers();
-                showToast('已刷新局域网与设备状态');
-              },
-            )),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 210,
-          height: 32,
-          child: TextField(
-            controller: _searchCtrl,
-            onChanged: (v) => setState(() => _searchText = v),
-            style: TextStyle(fontSize: 12, color: p.textPrimary),
-            decoration: InputDecoration(
-              hintText: '搜索设备名称或 ID...',
-              hintStyle: TextStyle(fontSize: 12, color: p.textMuted),
-              prefixIcon: Icon(Icons.search_rounded, size: 15, color: p.textMuted),
-              filled: true,
-              fillColor: p.bgInput,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: p.borderSubtle),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Obx(() => ModernGhostButton(
+                    height: 32,
+                    width: 32,
+                    icon: _spaceSvc.discovering.value
+                        ? Icons.sync_rounded
+                        : Icons.radar_rounded,
+                    tooltip: '扫描同局域网设备',
+                    onPressed: () async {
+                      await _spaceSvc.triggerDiscover();
+                      await _loadAllPeers();
+                      showToast('已刷新局域网与设备状态');
+                    },
+                  )),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 175,
+                height: 32,
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _searchText = v),
+                  style: TextStyle(fontSize: 12, color: p.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: '搜索设备或 ID...',
+                    hintStyle: TextStyle(fontSize: 12, color: p.textMuted),
+                    prefixIcon:
+                        Icon(Icons.search_rounded, size: 15, color: p.textMuted),
+                    filled: true,
+                    fillColor: p.bgInput,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: p.borderSubtle),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: p.accentBorder),
+                    ),
+                  ),
+                ),
               ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: p.accentBorder),
-              ),
-            ),
+            ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
